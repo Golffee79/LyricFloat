@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+bridge.key
+lyricfloat.js
+install.log
+*.before-*
+
