@@ -15,7 +15,7 @@ from core import Timeline
 from config import PORT, bridge_token
 
 DEMO = [{'start': t, 'text': s} for t,s in [(0,'♪'),(1500,'Underneath the city lights'),(5500,'Every moment feels brand new'),(9500,'We can watch the skyline glow'),(13500,'Chasing echoes through the night'),(17500,'♪')]]
-DEFAULTS = dict(style='Karaoke sweep', font='Sans Serif', size=34, color='#ffffff', highlight='#72e6a8', background=35, outline=3, width=75, offset=0, position='Bottom', monitor=0, hide_pause=True, click=True, enabled=True, show_track=True)
+DEFAULTS = dict(style='Three lines', font='Sans Serif', size=34, color='#ffffff', highlight='#72e6a8', background=35, outline=3, width=75, offset=0, position='Bottom', monitor=0, hide_pause=True, click=True, enabled=True, show_track=True)
 
 class Bridge:
     def __init__(self, timeline):
@@ -105,7 +105,7 @@ class Bridge:
 class Overlay(QWidget):
     def __init__(self, studio):
         super().__init__()
-        self.studio=studio; self.cfg=studio.cfg; self.frame_data=('', '', '', 0.0); self.track_info=('', ''); self.drag=None
+        self.studio=studio; self.cfg=studio.cfg; self.frame_data=('', '', '', 0.0); self.track_info=('', ''); self.status_hint=''; self.drag=None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle('LyricFloat Overlay')
@@ -134,7 +134,7 @@ class Overlay(QWidget):
     def mouseReleaseEvent(self,e):
         if self.drag is not None:
             self.drag=None; self.cfg.update(position='Custom',x=self.x(),y=self.y()); self.studio.position.setCurrentText('Custom'); self.studio.save()
-    def draw_line(self,p,text,center_y,size,color,progress=None,outline=None):
+    def draw_line(self,p,text,center_y,size,color,outline=None):
         if not text: return
         font=QFont(self.cfg['font']); font.setPixelSize(size); font.setWeight(QFont.Weight.DemiBold)
         fm=QFontMetricsF(font)
@@ -151,13 +151,11 @@ class Overlay(QWidget):
         if stroke:
             pen=QPen(QColor(0,0,0,230),float(stroke)*2); pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin); p.strokePath(path,pen)
         p.fillPath(path,QColor(color))
-        if progress is not None:
-            p.save(); p.setClipRect(QRectF(b.x()-1,b.y()-1,(b.width()+2)*progress,b.height()+2)); p.fillPath(path,QColor(self.cfg['highlight'])); p.restore()
     def paintEvent(self,e):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        prev,cur,nxt,progress=self.frame_data; c=self.cfg; size=c['size']; mid=self.height()/2
+        prev,cur,nxt,_=self.frame_data; c=self.cfg; size=c['size']; mid=self.height()/2
         title, artist = self.track_info if c['show_track'] else ('', '')
-        if not (prev or cur or nxt or title or artist) and c['click']: return
+        if not (prev or cur or nxt or title or artist or self.status_hint) and c['click']: return
         if c['background'] or not c['click']:
             p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(9,12,17,max(35 if not c['click'] else 0,int(c['background']*2.55))))
             p.drawRoundedRect(QRectF(4,4,self.width()-8,self.height()-8),15,15)
@@ -165,19 +163,20 @@ class Overlay(QWidget):
             self.draw_line(p,title,17,15,c['color'],outline=min(1,c['outline']))
             self.draw_line(p,artist,36,12,'#b9c0cc',outline=min(1,c['outline']))
             mid += 24
-        if not c['click'] and not cur: cur='Drag to reposition • unlock mode'
-        if c['style']=='Three lines':
+        if c['style'] in ('Three lines', 'Three lines highlight'):
             self.draw_line(p,prev,mid-size*1.25,max(12,int(size*.65)),'#a2a6b0')
             self.draw_line(p,nxt,mid+size*1.25,max(12,int(size*.65)),'#a2a6b0')
-        elif c['style']=='Karaoke sweep':
-            mid-=size*.4; self.draw_line(p,nxt,mid+size*1.25,max(12,int(size*.6)),'#a2a6b0')
-        self.draw_line(p,cur,mid,size,c['highlight'] if c['style']=='Line highlight' else c['color'],progress if c['style']=='Karaoke sweep' else None)
+        self.draw_line(p,cur,mid,size,c['highlight'] if c['style'] in ('Line highlight', 'Three lines highlight') else c['color'])
+        if not cur and self.status_hint:
+            self.draw_line(p,self.status_hint,mid,max(12,int(size*.52)),'#9aa3b2',outline=min(1,c['outline']))
 
 class Studio(QWidget):
     def __init__(self,demo=False):
         super().__init__(); self.setWindowTitle('LyricFloat / Studio'); self.resize(490,650)
         self.settings=QSettings('LyricFloat','Studio'); self.cfg={}
         for k,v in DEFAULTS.items(): self.cfg[k]=self.settings.value(k,v,type=type(v))
+        if self.cfg['style'] not in ('Minimal subtitle', 'Line highlight', 'Three lines', 'Three lines highlight'):
+            self.cfg['style'] = 'Three lines'
         for k in ('x','y'):
             if self.settings.contains(k): self.cfg[k]=self.settings.value(k,type=int)
         self.timeline=Timeline(); self.demo=demo; self.demo_start=time.monotonic(); self.bridge=Bridge(self.timeline)
@@ -208,7 +207,7 @@ class Studio(QWidget):
             return w
         def check(k,label):
             w=QCheckBox(label); w.setChecked(self.cfg[k]); w.toggled.connect(lambda v:self.change(k,v)); return w
-        self.style=combo('style',['Minimal subtitle','Line highlight','Karaoke sweep','Three lines'],'Style')
+        self.style=combo('style',['Minimal subtitle','Line highlight','Three lines','Three lines highlight'],'Style')
         font=QFontComboBox(); font.setCurrentFont(QFont(self.cfg['font'])); font.currentFontChanged.connect(lambda v:self.change('font',v.family())); form.addRow('Typeface',font)
         spin('size',16,80,'Text size',' px'); spin('outline',0,8,'Text outline',' px'); spin('background',0,100,'Background opacity',' %'); spin('width',25,100,'Overlay width',' %')
         color_row = QWidget(self)
@@ -234,7 +233,7 @@ class Studio(QWidget):
         for w in (self.enabled,self.click,pause,self.show_track): layout.addWidget(w)
         row=QHBoxLayout(); self.demo_btn=QPushButton('Stop demo' if self.demo else 'Try demo'); self.demo_btn.clicked.connect(self.toggle_demo); row.addWidget(self.demo_btn)
         quit_btn=QPushButton('Quit'); quit_btn.clicked.connect(QApplication.instance().quit); row.addWidget(quit_btn); layout.addLayout(row)
-        note=QLabel('Line highlight uses Spotify timestamps. Karaoke sweep is estimated, not word synced. Positive offset shows lyrics earlier. Unlock click-through to drag.'); note.setWordWrap(True); note.setObjectName('muted'); layout.addWidget(note); layout.addStretch()
+        note=QLabel('Lyrics use Spotify line timestamps. Use negative offset if lyrics appear early, positive if late. Unlock click-through to drag.'); note.setWordWrap(True); note.setObjectName('muted'); layout.addWidget(note); layout.addStretch()
     def refresh_screens(self):
         self.monitor.blockSignals(True); self.monitor.clear(); self.monitor.addItems([f'{i+1} · {s.name()}' for i,s in enumerate(QApplication.screens())]); self.cfg['monitor']=min(self.cfg['monitor'],max(0,self.monitor.count()-1)); self.monitor.setCurrentIndex(self.cfg['monitor']); self.monitor.blockSignals(False); self.overlay.place()
     def color_button(self,b,k):
@@ -284,11 +283,12 @@ class Studio(QWidget):
         label=state+('\n'+' · '.join(x for x in info if x) if any(info) else '')
         if self.status.text()!=label: self.status.setText(label)
         data=t.frame(self.cfg['offset'],now) if fresh else ('','','',0.0)
-        show=self.cfg['enabled'] and (not self.cfg['click'] or (fresh and bool(data[1] or (data[2] and self.cfg['style'] not in ('Minimal subtitle','Line highlight')) or (self.cfg['show_track'] and any(info))) and (t.playing or not self.cfg['hide_pause'])))
+        status_hint=(t.status or 'No synced lyrics on Spotify') if (fresh and t.track and not t.lines) else ''
+        show=self.cfg['enabled'] and (not self.cfg['click'] or (fresh and bool(data[1] or (data[2] and self.cfg['style'] not in ('Minimal subtitle','Line highlight')) or (self.cfg['show_track'] and any(info)) or status_hint) and (t.playing or not self.cfg['hide_pause'])))
         if show:
             if not self.overlay.isVisible(): self.overlay.show()
-            if data!=self.overlay.frame_data or info!=self.overlay.track_info:
-                self.overlay.frame_data=data; self.overlay.track_info=info; self.overlay.update()
+            if data!=self.overlay.frame_data or info!=self.overlay.track_info or status_hint!=self.overlay.status_hint:
+                self.overlay.frame_data=data; self.overlay.track_info=info; self.overlay.status_hint=status_hint; self.overlay.update()
         elif self.overlay.isVisible(): self.overlay.hide()
     def closeEvent(self,e):
         self.save()
@@ -347,7 +347,13 @@ QCheckBox::indicator:checked:hover { background: #9bf1bc; }
 '''.replace('@ASSETS@', ASSET_DIR.as_posix())
 
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument('--demo',action='store_true'); args=ap.parse_args()
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--demo',action='store_true')
+    ap.add_argument('--minimized',action='store_true')
+    args=ap.parse_args()
     app=QApplication(sys.argv[:1]); app.setQuitOnLastWindowClosed(False)
-    studio=Studio(args.demo); studio.setStyleSheet(STYLE); studio.show(); sys.exit(app.exec())
+    studio=Studio(args.demo); studio.setStyleSheet(STYLE)
+    if not args.minimized or studio.tray is None:
+        studio.show()
+    sys.exit(app.exec())
 if __name__=='__main__': main()

@@ -122,8 +122,12 @@ class Timeline:
         if i < 0:
             return '', '', self.lines[0][1] if self.lines else '', 0.0
         start, text = self.lines[i]
-        end = self.starts[i+1] if i+1 < len(self.starts) else max(start+1, self.duration or start+4000)
-        end = min(end, self.ends.get(start, end))
+        next_end = self.starts[i+1] if i+1 < len(self.starts) else max(start+1, self.duration or start+4000)
+        if start in self.ends:
+            end = min(next_end, self.ends[start])
+        else:
+            est_dur = max(2500, min(8000, 1200 + len(text) * 110))
+            end = min(next_end, start + est_dur)
         progress = min(1., max(0., (pos-start)/max(1, end-start)))
         return self.lines[i-1][1] if i else '', text, self.lines[i+1][1] if i+1 < len(self.lines) else '', progress
 

@@ -64,4 +64,20 @@ class TimelineTests(unittest.TestCase):
         self.t.ingest(dict(self.msg, position=1000, playing=True, sampledAt=True), now=11, wall_now=100.2)
         self.assertEqual(self.t.position, 1000)
 
+    def test_karaoke_sweep_caps_long_gap(self):
+        t = Timeline()
+        t.ingest(dict(
+            type='state', track='a', version=1, duration=30000, position=0, playing=True,
+            lines=[
+                {'start': 1000, 'text': 'Short'},
+                {'start': 11000, 'end': 13000, 'text': 'Explicit end'},
+                {'start': 20000, 'text': 'End'},
+            ],
+        ), now=10)
+        # 'Short' has len 5 -> est_dur = max(2500, 1200 + 550) = 2500ms (ends at 3500ms, not 11000ms)
+        self.assertAlmostEqual(t.frame(now=13.5)[3], 1.0)
+        # Explicit end at 13000ms is respected
+        self.assertAlmostEqual(t.frame(now=22.0)[3], 0.5)
+        self.assertAlmostEqual(t.frame(now=23.0)[3], 1.0)
+
 if __name__=='__main__': unittest.main()
