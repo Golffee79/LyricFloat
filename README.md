@@ -1,57 +1,90 @@
-# LyricFloat 0.1.0 — experimental MVP
+# LyricFloat
 
-Spotify-only desktop lyrics overlay. No translation, external lyrics services, audio recording or Spotify token export. Python/PyQt6 + a small Spicetify extension. This is not an official Spotify application.
+**Lightweight, local-only Spotify desktop lyrics overlay.**  
+Built with Python/PyQt6 and a minimal read-only Spicetify extension. No translations, no external lyrics scrapers, no audio recording, and no Spotify token export.
 
-## Quick start (Linux / LMDE)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square)
+![PyQt6](https://img.shields.io/badge/UI-PyQt6-41cd52?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)
+![Local Only](https://img.shields.io/badge/Privacy-Local%20Only-72e6a8?style=flat-square)
 
-Use a regular desktop Spotify client compatible with Spicetify. Python 3.10+ is recommended.
+![LyricFloat Demo](assets/demo.gif)
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python main.py --demo
-```
-
-If venv is missing, install your distribution's `python3-venv` package. On Linux use an X11 session for reliable overlay positioning and click-through. If XWayland is available you can try `QT_QPA_PLATFORM=xcb python main.py --demo`.
-
-## Windows (PowerShell)
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py --demo
-```
-
-## Connect to Spotify
-
-1. Install Spicetify using its official installation instructions: https://spicetify.app/docs/getting-started (desktop Spotify must be compatible; no web player). Open Spotify at least once and complete the Spicetify first-time setup, including `spicetify backup apply` when required. Do not run Spicetify as root/admin.
-2. Exit the demo. From the project directory run `python install_bridge.py` using the same Python environment. On Windows use `.\.venv\Scripts\python.exe install_bridge.py`. This installs only `lyricfloat.js`, appends it to existing extensions, and calls `spicetify apply` (which may restart Spotify). If your configuration is nonstandard, pass `--extensions-dir PATH`.
-3. Launch `python main.py` (Windows: `.\.venv\Scripts\python.exe main.py`). Open Spotify and play a song with synced lyrics available in the native client.
-4. Studio shows connection and lyrics status. Check Show overlay. Disable Click-through to drag the overlay, then enable it again. Use sync offset if needed (positive = earlier display). Close Studio to minimize to tray on systems that support it; Quit exits.
+---
 
 ## Features
-- Transparent, frameless, always-on-top overlay with optional click-through.
-- Minimal subtitle, line-progress karaoke sweep, and three-line modes.
-- Font, size, text/highlight colors, outline, opacity, width, screen, position and +/-5s sync offset.
-- Automatic settings persistence with QSettings. Demo uses original example phrases, not actual songs.
-- Local WebSocket bound to 127.0.0.1:18765, authenticated with a random per-installation bridge key in `~/.lyricfloat/bridge.key`. The extension sends only current playback metadata/timing and lyrics to the local app. Lyrics are not written to disk by this app. No remote server or external lyrics provider. Don't share the generated extension or bridge key.
 
-## Known limitations / troubleshooting
-- Spotify's color-lyrics endpoint is internal and unsupported for third-party integration. Access can change, depend on the account/region, or fail; this app does not bypass access controls. Spotify developer policy restricts synchronization of sound recordings with lyrics; check permission and licensing before use or distribution. https://developer.spotify.com/policy and https://developer.spotify.com/compliance-tips
-- The karaoke sweep estimates progress across a line, NOT word/syllable-accurate timing. Unsynced or unavailable lyrics are not guessed or replaced. Long lines shrink and may be ellipsized. No translation.
-- Desktop GUI, genuine Spotify integration, CPU/RAM use, and window-manager behavior have not been tested in a real session. Native Wayland and exclusive-fullscreen games may prevent position/always-on-top/click-through. Use windowed/borderless mode where supported. Spotify's CSP may block localhost WebSockets in some versions.
-- Waiting for extension: check Spotify is running and `spicetify config extensions` lists `lyricfloat.js`; reinstall the extension if the bridge key was changed; after Spotify updates, reapply Spicetify per its docs. Check the app status and Spotify developer console for `[LyricFloat]` warnings. Don't disable browser security to work around blocked WebSockets.
-- Port unavailable: close duplicate LyricFloat instances or the other process occupying port 18765. No firewall port needs opening.
-- Remove extension: `python install_bridge.py --uninstall`. This removes only the LyricFloat entry and reapplies Spicetify, leaving other extensions intact. Remove `~/.lyricfloat/bridge.key` manually if desired. `spicetify restore` removes all Spicetify modifications, not just ours.
+- **4 Overlay Styles:** `Three lines highlight` (default), `Three lines`, `Line highlight`, and `Minimal subtitle`.
+- **True Click-Through & Drag Positioning:** Lock the overlay to click right through it while working; unlock anytime to drag and save your custom position.
+- **Sync Offset (±5s):** Fine-tune timing in `50 ms` steps (use negative offset like `-200 ms` to compensate for Bluetooth/PipeWire audio latency).
+- **Clear Status Hints:** Shows helpful status directly on the overlay when a track has no synced lyrics on Spotify (`No synced lyrics on Spotify`, `Loading Spotify lyrics`, etc.).
+- **System Tray & Autostart:** Minimize to tray, toggle overlay/lock from the tray menu, and start quietly with `--minimized`.
+- **Local-Only & Auto-Reconnect:** Communicates strictly over `ws://127.0.0.1:18765` with a per-installation key in `~/.lyricfloat/bridge.key`. Automatically recovers across track changes, background throttling, and app restarts.
+
+---
+
+## Quick Install
+
+### Prerequisites
+- Desktop Spotify client with **Spicetify** installed ([Spicetify Getting Started](https://spicetify.app/docs/getting-started)).
+- Python 3.10+ (`python3-venv` on Debian/Ubuntu/LMDE).
+
+### Linux
+```bash
+git clone https://github.com/Golffee79/LyricFloat.git
+cd LyricFloat
+chmod +x install.sh && ./install.sh
+```
+This sets up `.venv`, installs `PyQt6`, and adds an App Menu shortcut, Desktop shortcut, and `--minimized` autostart entry.
+
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/Golffee79/LyricFloat.git
+cd LyricFloat
+.\install.ps1
+```
+
+### Connect to Spotify (One-Time Setup)
+Run the bridge installer (this appends `lyricfloat.js` to your Spicetify extensions and runs `spicetify apply`, which restarts Spotify once):
+```bash
+# Linux
+.venv/bin/python install_bridge.py
+
+# Windows
+.\.venv\Scripts\python.exe install_bridge.py
+```
+
+Then launch **LyricFloat** from your App Menu / Desktop shortcut, or run:
+```bash
+.venv/bin/python main.py        # or add --demo / --minimized
+```
+
+---
+
+## Usage & Sync Tips
+
+- **Audio Latency (Bluetooth / PipeWire):** If lyrics appear slightly ahead of the vocals, set **Sync offset** to a negative value (e.g. `-200` to `-350 ms`). If lyrics appear late, use a positive value.
+- **Repositioning:** Uncheck **Click-through (lock position)** in Studio (or via the Tray menu) to drag the overlay anywhere, then lock it again.
+- **Linux Wayland:** For reliable click-through and positioning under Wayland, run with XWayland:
+  ```bash
+  QT_QPA_PLATFORM=xcb .venv/bin/python main.py
+  ```
+
+---
+
+## Known Limitations & Disclaimer
+
+- **Spotify-only:** Uses Spotify's internal `color-lyrics` endpoint via Spicetify (`LINE_SYNCED` timestamps). Tracks without synced lyrics on Spotify are not guessed or scraped from third-party sites.
+- **Not an official Spotify product:** Spotify's internal endpoints may change or vary by account/region. Review [Spotify Developer Policy](https://developer.spotify.com/policy) before distributing.
+- **Uninstall:** Run `.venv/bin/python install_bridge.py --uninstall` to remove the Spicetify extension, and `.venv/bin/python install_desktop.py --uninstall` to remove Linux shortcuts.
+
+---
 
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 node tests/test_bridge.js
-python -m compileall -q .
+python3 -m compileall -q .
 node --check bridge.template.js
 ```
-
-Verified: 13 Python unit tests and JavaScript mock bridge test (auth, track changes, late response, heartbeat, reconnect), Python/JS syntax. Not tested: actual Qt runtime (PyQt6 unavailable in build environment), Spotify service, real WebSocket handshake, live desktop. Before calling this production-ready, run the demo and test real songs, skip/seek/pause, reconnect, multi-screen and click-through on the target OS.
